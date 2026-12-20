@@ -186,6 +186,11 @@ body {
   padding: 5px;
 }
 
+.shortcut-icon img {
+  border: 2px solid var(--bulma-primary);
+  border-radius: 30%;
+}
+
 .notification {
   font-size: 0.9rem;
 }

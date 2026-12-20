@@ -1,5 +1,37 @@
 # Changelog
 
+## [Version 7.88.14]
+
+##  As usual, this release includes several optimizations fixes made with the help of Claude.
+Last release of 2026, and the first step towards releasing StartPager on the add-on stores!
+
+- Happy New Year! StartPager now greets you on New Year's Eve and New Year's Day.
+- Press Escape to close the settings sidebar.
+- Inter and Font Awesome now ship with the extension instead of loading from Google and Cloudflare. StartPager works fully offline and no longer contacts third parties when you open a new tab (favicons, Picsum and extra time fonts still load only when you use them).
+- Upgraded to Manifest V3, required by the Chrome Web Store (Firefox 109 or newer).
+- Removed the unused `storage` permission.
+- Shortcuts, the clock and status messages are now built without `innerHTML`, so add-on store reviews don't flag them.
+- Experimental (shortcuts icon): Added a border around images. 
+
+## Fixes
+- Fixed time font weight, glassy time and time font settings being nested inside the time font size card.
+- Fixed a slow image overwriting a newer background when applying several in a row.
+- Fixed Random button re-enabling before the new background had actually loaded.
+- Fixed a failed upload wiping the current background without showing an error.
+- Fixed accent color changing even when an uploaded image couldn't be saved.
+- Fixed background links containing spaces, quotes or parentheses not displaying.
+- Fixed upload field always showing "No file uploaded", and picking the same file twice doing nothing.
+- Fixed deleting the background, or switching to a live link, keeping the old accent colors on screen.
+- Fixed deleted background images staying in memory.
+- Fixed holding a shortcut key opening a new tab on every key repeat.
+- Fixed shortcuts firing while a dropdown is focused or a dialog is open.
+- Fixed settings sidebar closing when clicking inside the Add/Edit shortcut dialog.
+- Fixed restoring a backup without a background keeping the current background image.
+- Fixed welcome screen styles leaking into every later dialog.
+- Fixed clicking a quote sometimes showing the same quote again.
+- Fixed username field accepting more characters than are saved (limit is 20).
+- Add/Edit shortcut dialog can now be closed with Escape, and focuses the key field when opened.
+
 ## [Version 7.88.13]
 ##  As usual, this release includes several optimizations fixes made with the help of Claude.
 - Added non-blocking loading for Google Fonts and Font Awesome, the new tab no longer waits on them to appear.

@@ -85,7 +85,16 @@ openBtn.addEventListener("click", function () {
 
 closeBtn.addEventListener("click", closeSidebar);
 
+// Escape closes the sidebar, unless a dialog on top of it should get the key first
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape" || !sidebar.classList.contains("open")) return;
+  if (document.querySelector(".modal.is-active")) return;
+  closeSidebar();
+});
+
 document.addEventListener("click", function (event) {
+  // Clicks inside a dialog opened from the sidebar (e.g. Add Shortcut) shouldn't close it
+  if (event.target.closest(".modal")) return;
   if (!sidebar.contains(event.target) && !openBtn.contains(event.target)) {
     closeSidebar();
   }
@@ -178,11 +187,16 @@ async function restoreLocalStorage(file) {
     localStorage.setItem(key, value);
   }
 
-  if (backup.__backgroundImageBase64 && window.idb) {
+  if (window.idb) {
     try {
-      const res = await fetch(backup.__backgroundImageBase64);
-      const blob = await res.blob();
-      await window.idb.set("background", blob);
+      if (backup.__backgroundImageBase64) {
+        const res = await fetch(backup.__backgroundImageBase64);
+        const blob = await res.blob();
+        await window.idb.set("background", blob);
+      } else {
+        // Otherwise the current image would still win over the backup's settings
+        await window.idb.delete("background");
+      }
     } catch (e) {
       // Background restore is best-effort
     }
@@ -278,10 +292,10 @@ document.addEventListener("DOMContentLoaded", function () {
     `;
     document.body.appendChild(modal);
 
-    document.querySelectorAll("[data-page]").forEach((button) => {
+    modal.querySelectorAll("[data-page]").forEach((button) => {
       button.addEventListener("click", function () {
         const targetPageId = this.getAttribute("data-page");
-        const allPages = document.querySelectorAll(".modal-page");
+        const allPages = modal.querySelectorAll(".modal-page");
         const targetPage = document.getElementById(targetPageId);
 
         allPages.forEach((page) => {
@@ -295,11 +309,14 @@ document.addEventListener("DOMContentLoaded", function () {
     const closeModal = () => {
       modal.classList.remove("is-active");
       localStorage.setItem("welcomeShown", "true");
-      setTimeout(() => modal.remove(), 500);
+      setTimeout(() => {
+        modal.remove();
+        style.remove(); // its rules are global and would restyle every later modal
+      }, 500);
     };
 
     document.getElementById("close_welcome_modal").addEventListener("click", closeModal);
-    document.querySelector(".modal-close").addEventListener("click", closeModal);
+    modal.querySelector(".modal-close").addEventListener("click", closeModal);
   }
 
   // Time font size slider
@@ -370,7 +387,7 @@ const backupBtn = document.getElementById("backup_button");
       if (!confirmed) return;
 
       restoreBtn.disabled = true;
-      const originalLabel = restoreBtn.innerHTML;
+      const originalLabel = [...restoreBtn.childNodes];
       restoreBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Restoring...';
 
       restoreLocalStorage(file)
@@ -384,7 +401,7 @@ const backupBtn = document.getElementById("backup_button");
         })
         .finally(() => {
           restoreBtn.disabled = false;
-          restoreBtn.innerHTML = originalLabel;
+          restoreBtn.replaceChildren(...originalLabel);
           restoreFileInput.value = "";
           restoreFileName.textContent = "No file selected!";
         });

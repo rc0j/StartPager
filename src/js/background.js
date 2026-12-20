@@ -114,11 +114,24 @@ function savePaletteAndApply(palette) {
 
 let currentBgObjectUrl = null;
 
-function showBackgroundBlob(blob) {
-  if (currentBgObjectUrl) URL.revokeObjectURL(currentBgObjectUrl);
-  currentBgObjectUrl = URL.createObjectURL(blob);
-  background_body.style.backgroundImage = `url(${currentBgObjectUrl})`;
+// Quoted so links containing spaces, quotes or parentheses still work
+function cssUrl(url) {
+  return `url(${JSON.stringify(url)})`;
 }
+
+function releaseBgObjectUrl() {
+  if (currentBgObjectUrl) URL.revokeObjectURL(currentBgObjectUrl);
+  currentBgObjectUrl = null;
+}
+
+function showBackgroundBlob(blob) {
+  releaseBgObjectUrl();
+  currentBgObjectUrl = URL.createObjectURL(blob);
+  background_body.style.backgroundImage = cssUrl(currentBgObjectUrl);
+}
+
+// Bumped on every new request, so a slow earlier image can't overwrite a newer one
+let latestImageRequest = 0;
 
 /**
  * Loads an image (from a URL string or a File/Blob from an <input>),
@@ -126,76 +139,98 @@ function showBackgroundBlob(blob) {
  * accent color once, and applies it all as the new background.
  */
 function processImageSource(source, successMessage) {
-  const img = new Image();
-  const isRemoteUrl = typeof source === "string";
-  if (isRemoteUrl) img.crossOrigin = "Anonymous";
+  return new Promise((done) => {
+    const requestId = ++latestImageRequest;
+    const isStale = () => requestId !== latestImageRequest;
+    const img = new Image();
+    const isRemoteUrl = typeof source === "string";
+    if (isRemoteUrl) img.crossOrigin = "Anonymous";
 
-  const tempObjectUrl = source instanceof Blob ? URL.createObjectURL(source) : null;
+    const tempObjectUrl = source instanceof Blob ? URL.createObjectURL(source) : null;
 
-  img.onload = function () {
-    const canvas = document.createElement("canvas");
-    let width = this.naturalWidth;
-    let height = this.naturalHeight;
-
-    // Cap huge textures down (e.g. 5K -> ~2.5K) to keep decode/compress fast
-    // and file size well under IndexedDB/quota concerns.
-    const maxDimension = 2560;
-    if (width > maxDimension || height > maxDimension) {
-      if (width > height) {
-        height = Math.round((height * maxDimension) / width);
-        width = maxDimension;
-      } else {
-        width = Math.round((width * maxDimension) / height);
-        height = maxDimension;
+    img.onload = function () {
+      if (isStale()) {
+        if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
+        return done();
       }
-    }
+      const canvas = document.createElement("canvas");
+      let width = this.naturalWidth;
+      let height = this.naturalHeight;
 
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(this, 0, 0, width, height);
+      // Cap huge textures down (e.g. 5K -> ~2.5K) to keep decode/compress fast
+      // and file size well under IndexedDB/quota concerns.
+      const maxDimension = 2560;
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
 
-    const palette = computeColorPalette(canvas, width, height);
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(this, 0, 0, width, height);
 
-    // toBlob is non-blocking, unlike toDataURL
-    canvas.toBlob(async (blob) => {
+      const palette = computeColorPalette(canvas, width, height);
+
+      // toBlob is non-blocking, unlike toDataURL
+      canvas.toBlob(async (blob) => {
+        if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
+        if (isStale()) return done();
+
+        if (!blob) {
+          // Uploaded files have no link to fall back to; keep the current background
+          if (isRemoteUrl) {
+            fallbackToUrl(source);
+            savePaletteAndApply(palette);
+          } else {
+            showImageLoadError();
+          }
+          return done();
+        }
+
+        try {
+          await window.idb.set("background", blob);
+          if (isStale()) return done();
+          localStorage.removeItem("image_url");
+          showBackgroundBlob(blob);
+          savePaletteAndApply(palette);
+          processingBg.className = "notification is-success";
+          processingBg.textContent = successMessage;
+        } catch (e) {
+          // IndexedDB unavailable/full — fall back to a live network link
+          // (only meaningful for remote URLs; uploaded files can't fall back)
+          processingBg.className = "notification is-warning";
+          processingBg.textContent = isRemoteUrl
+            ? "Could not save image locally. Using a live network link instead."
+            : "Could not save this image locally. Please try a smaller file.";
+          // Only recolor when the background actually changed
+          if (isRemoteUrl) {
+            fallbackToUrl(source);
+            savePaletteAndApply(palette);
+          }
+        }
+        done();
+      }, "image/jpeg", 0.82); // 0.82 sweet spot compression for background photography
+    };
+
+    img.onerror = async function () {
       if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
-
-      if (!blob) {
-        fallbackToUrl(isRemoteUrl ? source : "");
-        return;
+      if (isStale()) return done();
+      if (isRemoteUrl) {
+        await tryLiveLink(source, isStale);
+      } else {
+        showImageLoadError();
       }
+      done();
+    };
 
-      try {
-        await window.idb.set("background", blob);
-        localStorage.removeItem("image_url");
-        showBackgroundBlob(blob);
-        savePaletteAndApply(palette);
-        processingBg.className = "notification is-success";
-        processingBg.innerHTML = successMessage;
-      } catch (e) {
-        // IndexedDB unavailable/full — fall back to a live network link
-        // (only meaningful for remote URLs; uploaded files can't fall back)
-        processingBg.className = "notification is-warning";
-        processingBg.innerHTML = isRemoteUrl
-          ? "Could not save image locally. Using a live network link instead."
-          : "Could not save this image locally. Please try a smaller file.";
-        if (isRemoteUrl) fallbackToUrl(source);
-        savePaletteAndApply(palette);
-      }
-    }, "image/jpeg", 0.82); // 0.82 sweet spot compression for background photography
-  };
-
-  img.onerror = function () {
-    if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
-    if (isRemoteUrl) {
-      tryLiveLink(source);
-    } else {
-      showImageLoadError();
-    }
-  };
-
-  img.src = tempObjectUrl || source;
+    img.src = tempObjectUrl || source;
+  });
 }
 
 function showImageLoadError() {
@@ -205,22 +240,37 @@ function showImageLoadError() {
 
 // Sites without CORS headers can't be cached, but the image can still be
 // displayed straight from the link.
-function tryLiveLink(url) {
-  const img = new Image();
-  img.onload = () => {
-    fallbackToUrl(url);
-    localStorage.removeItem("bgPalette"); // can't read the pixels, so no accent color
-    processingBg.className = "notification is-warning";
-    processingBg.innerHTML = "This site doesn't allow caching. Using a live network link instead.";
-  };
-  img.onerror = showImageLoadError;
-  img.src = url;
+function tryLiveLink(url, isStale) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (!isStale()) {
+        fallbackToUrl(url);
+        clearPalette(); // can't read the pixels, so no accent color
+        processingBg.className = "notification is-warning";
+        processingBg.innerHTML = "This site doesn't allow caching. Using a live network link instead.";
+      }
+      resolve();
+    };
+    img.onerror = () => {
+      if (!isStale()) showImageLoadError();
+      resolve();
+    };
+    img.src = url;
+  });
+}
+
+// Drops the saved accent color and the one currently on screen
+function clearPalette() {
+  localStorage.removeItem("bgPalette");
+  if (typeof window.clearDynamicColor === "function") window.clearDynamicColor();
 }
 
 function fallbackToUrl(url) {
   localStorage.setItem("image_url", url);
   window.idb.delete("background").catch(() => {});
-  background_body.style.backgroundImage = `url(${url})`;
+  releaseBgObjectUrl();
+  background_body.style.backgroundImage = cssUrl(url);
 }
 
 // ─── Save URL as background ───────────────────────────────────────────────────
@@ -241,9 +291,14 @@ document.querySelector("#save-image").addEventListener("click", () => {
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
-inputFile.addEventListener("change", (event) => {
+const uploadFileName = inputFile.closest(".file")?.querySelector(".file-name");
+
+inputFile.addEventListener("change", async (event) => {
   const image = event.target.files?.[0];
+  // Clear the input so picking the same file again still fires "change"
+  inputFile.value = "";
   if (!image) return;
+  if (uploadFileName) uploadFileName.textContent = image.name;
   if (!ALLOWED_TYPES.includes(image.type)) {
     processingBg.className = "notification is-danger is-light";
     processingBg.innerHTML = "Please upload a valid image file (JPG, PNG, WebP, or GIF).";
@@ -258,7 +313,7 @@ inputFile.addEventListener("change", (event) => {
 
   processingBg.className = "notification is-info";
   processingBg.innerHTML = "Processing image, please wait a moment...";
-  processImageSource(image, "Image uploaded and background updated!");
+  await processImageSource(image, "Image uploaded and background updated!");
 });
 
 // ─── Set background from IndexedDB (fallback: localStorage URL) on load ──────
@@ -275,7 +330,7 @@ inputFile.addEventListener("change", (event) => {
   }
   const savedImageUrl = localStorage.getItem("image_url");
   if (savedImageUrl) {
-    background_body.style.backgroundImage = `url(${savedImageUrl})`;
+    background_body.style.backgroundImage = cssUrl(savedImageUrl);
   }
 })();
 
@@ -301,17 +356,19 @@ document.querySelector("#delete_custom_image").addEventListener("click", async (
       "Are you sure you want to remove the current background image? This action cannot be undone.",
     )
   ) {
+    latestImageRequest++; // cancel any image still being processed
     localStorage.removeItem("image_url");
-    localStorage.removeItem("bgPalette");
+    clearPalette();
     try {
       await window.idb.delete("background");
     } catch (e) {
       // ignore
     }
+    releaseBgObjectUrl();
     background_body.style.backgroundImage = "";
+    if (uploadFileName) uploadFileName.textContent = "No file uploaded";
     processingBg.className = "notification is-success";
-    processingBg.innerHTML =
-      "Background image has been removed, please reload the page to see this change in effect...";
+    processingBg.innerHTML = "Background image has been removed.";
   }
 });
 
@@ -340,7 +397,8 @@ randomPicsumBtn.addEventListener("click", async () => {
     // Only the redirected URL is needed; don't download the image twice
     response.body?.cancel();
     const imageUrl = response.url;
-    processImageSource(imageUrl, "Background updated successfully and cached locally.");
+    // Keep the button disabled until the image is actually applied
+    await processImageSource(imageUrl, "Background updated successfully and cached locally.");
   } catch (error) {
     processingBg.className = "notification is-danger is-light";
     processingBg.innerHTML =
