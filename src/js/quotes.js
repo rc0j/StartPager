@@ -412,6 +412,7 @@ function resolveQuoteIndex() {
 
 function renderQuote(idx) {
   if (!quoteNode) return;
+  currentQuoteIdx = idx;
   const q = QUOTES[idx];
   quoteNode.textContent = `\u201C${q.text}\u201D`;
   if (quoteAuthorNode) quoteAuthorNode.textContent = `\u2014 ${q.author}`;
@@ -425,8 +426,14 @@ function applyShowQuotes() {
 
 // Manual reshuffle (click on the quote). In daily mode this also persists
 // the new pick as today's quote, so it stays consistent on reload.
+let currentQuoteIdx = -1;
+
 function reshuffleQuote() {
-  const idx = pickRandomIndex();
+  // Never "reshuffle" to the quote that's already showing
+  let idx = pickRandomIndex();
+  if (QUOTES.length > 1) {
+    while (idx === currentQuoteIdx) idx = pickRandomIndex();
+  }
   if (!isEveryLoadMode()) {
     localStorage.setItem("quoteDate", todayKey());
     localStorage.setItem("quoteIndex", String(idx));

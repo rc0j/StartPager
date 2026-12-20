@@ -10,14 +10,20 @@ const shortcutListContainer = document.getElementById("custom-shortcut-list");
 
 /* ─── Helpers ─────────────────────────────────────────────────────────────── */
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+// Builds elements without innerHTML, so user-supplied text can never become markup.
+// el("a", { className: "x", href: url, dataset: { idx: 1 } }, "text", childEl)
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "dataset") Object.assign(node.dataset, value);
+    else if (key === "style") node.style.cssText = value;
+    else node[key] = value;
+  }
+  node.append(...children);
+  return node;
 }
+
+const icon = (classes) => el("i", { className: classes });
 
 function getSiteName(url) {
   try {
@@ -41,9 +47,9 @@ function getSiteName(url) {
 
 /* ─── Icon bar ────────────────────────────────────────────────────────────── */
 
-const GENERIC_ICON_HTML = '<span class="icon is-medium mr-2"><i class="fa-solid fa-link"></i></span>';
+const genericIconEl = () => el("span", { className: "icon is-medium mr-2" }, icon("fa-solid fa-link"));
 
-function faviconHtml(url) {
+function faviconEl(url) {
   let domain = "";
   try {
     domain = new URL(url).hostname;
@@ -54,10 +60,11 @@ function faviconHtml(url) {
   const iconSrc = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`;
   const fallbackSrc = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`;
 
-  return `
-        <figure class="image is-32x32 mr-2 mb-0">
-          <img class="shortcut-favicon" src="${escapeHtml(iconSrc)}" alt="" decoding="async" data-fallback="${escapeHtml(fallbackSrc)}">
-        </figure>`;
+  return el(
+    "figure",
+    { className: "image is-32x32 mr-2 mb-0" },
+    el("img", { className: "shortcut-favicon", src: iconSrc, alt: "", decoding: "async", dataset: { fallback: fallbackSrc } }),
+  );
 }
 
 function renderShortcutIconsBar() {
@@ -68,7 +75,7 @@ function renderShortcutIconsBar() {
   const shortcuts = getCustomShortcuts();
 
   if (!show || !shortcuts.length) {
-    shortcutBarNode.innerHTML = "";
+    shortcutBarNode.replaceChildren();
     shortcutBarNode.style.display = "none";
     return;
   }
@@ -76,16 +83,21 @@ function renderShortcutIconsBar() {
   shortcutBarNode.style.display = "flex";
   const limited = shortcuts.slice(0, 8);
 
-  shortcutBarNode.innerHTML = limited
-    .map((item) => {
-      const name = escapeHtml(getSiteName(item.url));
-      return `
-      <button type="button" class="shortcut-icon button is-flex is-align-items-center is-rounded has-shadow mx-1 px-3 py-2" style="gap:0.75em;" data-url="${escapeHtml(item.url)}">
-        ${useGeneric ? GENERIC_ICON_HTML : faviconHtml(item.url)}
-        <span class="has-text-weight-medium">${name}</span>
-      </button>`;
-    })
-    .join("");
+  shortcutBarNode.replaceChildren(
+    ...limited.map((item) =>
+      el(
+        "button",
+        {
+          type: "button",
+          className: "shortcut-icon button is-flex is-align-items-center is-rounded has-shadow mx-1 px-3 py-2",
+          style: "gap:0.75em;",
+          dataset: { url: item.url },
+        },
+        useGeneric ? genericIconEl() : faviconEl(item.url),
+        el("span", { className: "has-text-weight-medium" }, getSiteName(item.url)),
+      ),
+    ),
+  );
 }
 
 (function setupShortcutBarClickHandler() {
@@ -142,32 +154,31 @@ function showCustomShortcutModal({ key = "", url = "", idx = null } = {}) {
   const modal = document.createElement("div");
   modal.id = "custom-shortcut-modal";
   modal.className = "modal is-active";
+  // Static markup only; anything user-supplied is filled in below
   modal.innerHTML = `
     <div class="modal-background"></div>
     <div class="modal-content">
       <div class="box">
-        <h4 class="modal-card-title title is-4 mb-0">${idx !== null ? "Edit Shortcut" : "Add Shortcut"}</h4>
+        <h4 class="modal-card-title title is-4 mb-0"></h4>
         <br/>
         <form id="custom-shortcut-form" autocomplete="off">
           <div class="field">
             <label class="label" for="custom-key">Shortcut Key</label>
             <h6 class="subtitle is-6 has-text-grey-light">Key/Character that will trigger this shortcut.</h6>
             <div class="control">
-              <input class="input" id="custom-key" type="text" placeholder="Key" maxlength="1" style="width:9%" required value="${escapeHtml(key)}" />
+              <input class="input" id="custom-key" type="text" placeholder="Key" maxlength="1" style="width:9%" required />
             </div>
           </div>
           <div class="field">
             <label class="label" for="custom-url">URL</label>
             <h6 class="subtitle is-6 has-text-grey-light">Website that you'd like to trigger using this key.</h6>
             <div class="control">
-              <input class="input" id="custom-url" type="url" placeholder="URL (https://...)" required value="${escapeHtml(url)}" />
+              <input class="input" id="custom-url" type="url" placeholder="URL (https://...)" required />
             </div>
           </div>
           <div class="field is-grouped is-grouped-right mt-4">
             <div class="control">
-              <button type="submit" class="button is-success" id="save-shortcut-btn">
-                ${idx !== null ? '<i class="fa-solid fa-floppy-disk"></i> Save' : '<i class="fa-solid fa-plus"></i> Add'}
-              </button>
+              <button type="submit" class="button is-success" id="save-shortcut-btn"></button>
             </div>
             <div class="control">
               <button type="button" class="button is-danger is-outlined" id="cancel-shortcut-btn">Cancel</button>
@@ -182,10 +193,27 @@ function showCustomShortcutModal({ key = "", url = "", idx = null } = {}) {
   const keyInput = modal.querySelector("#custom-key");
   const urlInput = modal.querySelector("#custom-url");
   const form = modal.querySelector("#custom-shortcut-form");
+  const isEdit = idx !== null;
 
-  const closeModal = () => modal.remove();
+  modal.querySelector(".modal-card-title").textContent = isEdit ? "Edit Shortcut" : "Add Shortcut";
+  modal.querySelector("#save-shortcut-btn").append(
+    icon(isEdit ? "fa-solid fa-floppy-disk" : "fa-solid fa-plus"),
+    isEdit ? " Save" : " Add",
+  );
+  keyInput.value = key;
+  urlInput.value = url;
+
+  const onEscape = (e) => {
+    if (e.key === "Escape") closeModal();
+  };
+  const closeModal = () => {
+    modal.remove();
+    document.removeEventListener("keydown", onEscape);
+  };
   modal.querySelector(".modal-background").addEventListener("click", closeModal, { once: true });
   modal.querySelector("#cancel-shortcut-btn").addEventListener("click", closeModal, { once: true });
+  document.addEventListener("keydown", onEscape);
+  keyInput.focus();
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -222,7 +250,8 @@ function showCustomShortcutModal({ key = "", url = "", idx = null } = {}) {
   });
 }
 
-document.getElementById("open-custom-shortcut-modal").onclick = showCustomShortcutModal;
+// Wrapped so the click event isn't passed in as the modal's options
+document.getElementById("open-custom-shortcut-modal").addEventListener("click", () => showCustomShortcutModal());
 
 /* ─── Drag-and-drop state ─────────────────────────────────────────────────── */
 
@@ -428,26 +457,31 @@ function renderCustomShortcuts() {
     return;
   }
 
-  let table = `<table class="table is-fullwidth is-hoverable"><thead><tr><th>Shortcut key</th><th>URL</th><th></th></tr></thead><tbody>`;
-  table += list
-    .map((item, idx) => {
-      const safeUrl = escapeHtml(item.url);
-      const displayUrl = item.url.length > 15 ? escapeHtml(item.url.slice(0, 15)) + "..." : safeUrl;
-      return `
-      <tr class="shortcut-row">
-        <td><b>${escapeHtml(item.key)}</b></td>
-        <td><a href="${safeUrl}" target="_blank" title="${safeUrl}">${displayUrl}</a></td>
-        <td style="width:1%;white-space:nowrap">
-          <span class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></span>
-          <button class="button is-small is-info mr-1 copy-shortcut" data-url="${safeUrl}" title="Copy Link"><i class="fas fa-copy"></i></button>
-          <button class="button is-small is-warning mr-1 edit-shortcut" data-idx="${idx}" title="Edit"><i class="fas fa-edit"></i></button>
-          <button class="button is-small is-danger is-outlined remove-shortcut" data-idx="${idx}" title="Remove"><i class="fas fa-trash"></i></button>
-        </td>
-      </tr>`;
-    })
-    .join("");
-  table += `</tbody></table>`;
-  shortcutListContainer.innerHTML = table;
+  const rows = list.map((item, idx) => {
+    const displayUrl = item.url.length > 15 ? item.url.slice(0, 15) + "..." : item.url;
+    return el(
+      "tr",
+      { className: "shortcut-row" },
+      el("td", {}, el("b", {}, item.key)),
+      el("td", {}, el("a", { href: item.url, target: "_blank", title: item.url }, displayUrl)),
+      el(
+        "td",
+        { style: "width:1%;white-space:nowrap" },
+        el("span", { className: "drag-handle", title: "Drag to reorder" }, icon("fas fa-grip-vertical")),
+        " ",
+        el("button", { className: "button is-small is-info mr-1 copy-shortcut", title: "Copy Link", dataset: { url: item.url } }, icon("fas fa-copy")),
+        " ",
+        el("button", { className: "button is-small is-warning mr-1 edit-shortcut", title: "Edit", dataset: { idx } }, icon("fas fa-edit")),
+        " ",
+        el("button", { className: "button is-small is-danger is-outlined remove-shortcut", title: "Remove", dataset: { idx } }, icon("fas fa-trash")),
+      ),
+    );
+  });
+
+  const head = el("thead", {}, el("tr", {}, el("th", {}, "Shortcut key"), el("th", {}, "URL"), el("th")));
+  shortcutListContainer.replaceChildren(
+    el("table", { className: "table is-fullwidth is-hoverable" }, head, el("tbody", {}, ...rows)),
+  );
 }
 
 /* ─── Storage ─────────────────────────────────────────────────────────────── */
@@ -494,10 +528,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
 document.addEventListener("keydown", function (event) {
   const tag = document.activeElement.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement.isContentEditable) return;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement.isContentEditable) return;
 
   // Leave browser shortcuts like Cmd+T or Ctrl+L alone
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  // Holding a key down would otherwise open a new tab on every repeat
+  if (event.repeat) return;
+
+  // Don't fire behind an open dialog (welcome, add/edit shortcut, reset)
+  if (document.querySelector(".modal.is-active")) return;
 
   if (event.shiftKey && event.key === "S") {
     document.getElementById("open_settings").click();

@@ -14,11 +14,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>New Tab</title>
     <link rel="icon" href="/assets/img/favicon.ico" type="image/x-icon" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
-    <!-- Must stay above the stylesheets: a script after them would wait for them to load -->
-    <script src="./src/js/remote-css.js"></script>
+    <!-- Fonts and icons ship with the extension: works offline, no third-party requests -->
+    <link rel="stylesheet" href="./src/vendor/inter/inter.css" />
+    <link rel="stylesheet" href="./src/vendor/fontawesome/css/fontawesome.min.css" />
+    <link rel="stylesheet" href="./src/vendor/fontawesome/css/solid.min.css" />
+    <link rel="stylesheet" href="./src/vendor/fontawesome/css/brands.min.css" />
     <link rel="stylesheet" href="./src/css/bulma.min.css" />
     <link rel="stylesheet" href="./src/css/core.css" />
     <link rel="stylesheet" href="./src/css/settings.css" />
@@ -75,6 +75,7 @@
                   class="input"
                   type="text"
                   id="username"
+                  maxlength="20"
                   placeholder="Username"
                 />
               </div>
@@ -275,8 +276,9 @@
                   >
                 </div>
               </div>
-                          <!-- Change .time font-weight using slider -->
-             <div class="settings-card mt-3">
+            </div>
+            <!-- Change .time font-weight using slider -->
+            <div class="settings-card mt-3">
               <div class="settings-item">
                 <div class="settings-item-content">
                   <h5 class="settings-item-title">Time font weight</h5>
@@ -342,7 +344,6 @@
             </button>
               </div>
             </div>
-          </div>
             <!-- time with a blurred background -->
             <div class="settings-card mt-3">
               <div class="settings-item">
@@ -495,7 +496,7 @@
                 <div class="settings-item-content">
                   <h5 class="settings-item-title">Start Pager</h5>
                   <h6 class="settings-item-subtitle">
-                    7.88.13 | bulma.io v1.0.4 (Apr 19, 2025)
+                    7.88.14 | bulma.io v1.0.4 (Apr 19, 2025)
                   </h6>
                 </div>
               </div>

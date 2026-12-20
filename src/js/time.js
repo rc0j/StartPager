@@ -19,17 +19,29 @@ const dynamicColorToggle = document.getElementById("toggle-blurred-bg");
 
 let lastGreetingPeriod = "";
 
+// A little something for the turn of the year
+function specialGreeting(date) {
+  const month = date.getMonth();
+  const day = date.getDate();
+  if (month === 11 && day === 31) return "Happy New Year's Eve";
+  if (month === 0 && day === 1) return "Happy New Year";
+  return null;
+}
+
 const determineGreet = (forceUpdate = false) => {
   if (!greetingsNode) return;
 
-  const hours = new Date().getHours();
-  const greeting = hours < 12 ? "morning" : hours < 18 ? "afternoon" : hours < 21 ? "evening" : "night";
+  const now = new Date();
+  const hours = now.getHours();
+  const special = specialGreeting(now);
+  const greeting = special || `Good ${hours < 12 ? "morning" : hours < 18 ? "afternoon" : hours < 21 ? "evening" : "night"}`;
 
   // Performance Optimization: Prevent layout thrashing by only modifying DOM if values actually change
   if (greeting !== lastGreetingPeriod || forceUpdate) {
     lastGreetingPeriod = greeting;
     const user = localStorage.getItem("user") || "";
-    greetingsNode.innerText = user ? `Good ${greeting}, ${user}.` : `Good ${greeting}.`;
+    const end = special ? "!" : ".";
+    greetingsNode.innerText = user ? `${greeting}, ${user}${end}` : `${greeting}${end}`;
   }
 };
 
@@ -44,10 +56,12 @@ const updateTimeAndDate = () => {
   // 1. Update Time Component (Every minute)
   const hour = date.getHours().toString().padStart(2, "0");
   const min = date.getMinutes().toString().padStart(2, "0");
-  const currentTime = `${hour}<span>:</span>${min}`;
+  const currentTime = `${hour}:${min}`;
   if (currentTime !== lastTimeString && timeNode) {
     lastTimeString = currentTime;
-    timeNode.innerHTML = currentTime;
+    const colon = document.createElement("span");
+    colon.textContent = ":";
+    timeNode.replaceChildren(hour, colon, min);
   }
 
   // 2. Update Date Component (Only if day changes)
@@ -60,7 +74,7 @@ const updateTimeAndDate = () => {
     const cmonth = months[date.getMonth()];
     const cday = days[date.getDay()];
     const cnum = date.getDate().toString().padStart(2, "0");
-    dateNode.innerHTML = `${cday}, ${cnum} ${cmonth}`;
+    dateNode.textContent = `${cday}, ${cnum} ${cmonth}`;
   }
 
   // 3. Verify Greeting
@@ -135,6 +149,7 @@ function clearDynamicColor() {
   docStyle.removeProperty("--bulma-primary-light");
   docStyle.removeProperty("--bulma-primary-dark");
 }
+window.clearDynamicColor = clearDynamicColor;
 
 function loadStoredPalette() {
   try {
